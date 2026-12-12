@@ -1,0 +1,51 @@
+name: Previsão de nível
+on:
+  schedule:
+    - cron: '7 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: prev-nivel
+  cancel-in-progress: false
+
+jobs:
+  prev_nivel:
+    name: Execução horária
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - run: python -m unittest discover -s tests
+      - name: Executar prev_nivel
+        id: execucao
+        run: python -m prev_nivel
+      - id: integridade
+        if: always() && (steps.execucao.outcome == 'success' || steps.execucao.outcome == 'failure')
+        run: python -m prev_nivel.verificar
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.execucao.outcome != 'skipped'
+        with:
+          name: prev-nivel-${{ github.run_id }}-${{ github.run_attempt }}
+          path: dados/*/*.csv
+          retention-days: 7
+      - name: Versionar históricos e falhas
+        if: >-
+          always() && steps.integridade.outcome == 'success' && vars.GRAVAR_HISTORICO == 'true' &&
+          github.ref == 'refs/heads/main' &&
+          (steps.execucao.outcome == 'success' || steps.execucao.outcome == 'failure')
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- dados/*/*.csv
+          if ! git diff --cached --quiet; then
+            git commit -m "Registrar execução ${{ github.run_id }}"
+            git push origin HEAD:main
+          fi
