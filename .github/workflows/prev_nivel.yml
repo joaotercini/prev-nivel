@@ -1,7 +1,7 @@
 name: Previsão de nível
 on:
   schedule:
-    - cron: '7 * * * *'
+    - cron: '17 * * * *'
   workflow_dispatch:
 
 permissions:
