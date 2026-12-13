@@ -1,0 +1,156 @@
+import json
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from prev_nivel.historico import anexar
+from prev_nivel.pagina import gerar
+
+
+class TestPagina(unittest.TestCase):
+    def test_sem_emissoes(self):
+        with TemporaryDirectory() as tmp:
+            pasta = Path(tmp)
+            gerar(pasta / "dados", pasta / "site")
+            indice = json.loads((pasta / "site/indice.json").read_text())
+            self.assertEqual(indice["ids"], [])
+            self.assertTrue((pasta / "site/index.html").exists())
+
+    def test_revisao_na_virada_do_mes(self):
+        with TemporaryDirectory() as tmp:
+            dados = Path(tmp) / "dados"
+            site = Path(tmp) / "site"
+            e = "20261231230700000000"
+            proxima = "20270101010700000000"
+            inicio = "2026-12-31T23:00Z"
+            for mes, chave, fonte in [
+                ("2026-12", e, "modelo_open_meteo"),
+                ("2027-01", proxima, "nivel"),
+            ]:
+                anexar(
+                    dados,
+                    "execucoes",
+                    mes,
+                    [(chave, 27, inicio, fonte, "ok", 12, "", "local", inicio, "", "", "")],
+                )
+            anexar(dados, "ssd_pcj", "2026-12", [(e, 27, "2026-12-31T21:00Z", 3.2, "")])
+            anexar(
+                dados,
+                "ssd_pcj",
+                "2027-01",
+                [
+                    (proxima, 27, "2026-12-31T21:00Z", 4.0, ""),
+                    (proxima, 27, "2026-12-31T23:00Z", 3.5, ""),
+                ],
+            )
+            anexar(
+                dados,
+                "previsoes_nivel",
+                "2026-12",
+                [
+                    (
+                        e,
+                        27,
+                        "open_meteo",
+                        inicio,
+                        f"2027-01-01T{i:02d}:00Z",
+                        i + 1,
+                        3.1,
+                        2,
+                        2.5,
+                        2.9,
+                        3,
+                        3.2,
+                        3.4,
+                        4,
+                        0,
+                        0,
+                        0,
+                        0,
+                        100,
+                    )
+                    for i in range(12)
+                ],
+            )
+            gerar(dados, site)
+            indice = json.loads((site / "indice.json").read_text())
+            self.assertEqual(indice["metricas"]["open_meteo"][0], [1, 0.5, -0.5, 1])
+            self.assertEqual(indice["metricas"]["open_meteo"][1], [0, 0, 0, 0])
+            salvo = json.loads((site / f"{e}.json").read_text())
+            self.assertEqual(salvo["obs"][-2:], [3.2, 3.1])
+            self.assertIsNone(salvo["obs"][0])
+            self.assertNotIn("local", str(salvo))
+
+    def test_chuva_por_emissao(self):
+        with TemporaryDirectory() as tmp:
+            pasta = Path(tmp)
+            site = pasta / "site"
+            mes = "2026-12"
+            ref = "2026-12-12T00:00Z"
+            ids = ["20261212000700000000", "20261212001700000000"]
+            for i, e in enumerate(ids):
+                anexar(
+                    pasta,
+                    "execucoes",
+                    mes,
+                    [(e, 27, ref, "modelo_open_meteo", "ok", 12, "", "local", ref, "", "", "")],
+                )
+                anexar(
+                    pasta,
+                    "previsoes_nivel",
+                    mes,
+                    [
+                        (
+                            e,
+                            27,
+                            "open_meteo",
+                            ref,
+                            f"2026-12-12T{h:02d}:00Z",
+                            h,
+                            3,
+                            2,
+                            2.5,
+                            2.9,
+                            3,
+                            3.2,
+                            3.4,
+                            4,
+                            0,
+                            0,
+                            0,
+                            0,
+                            100,
+                        )
+                        for h in range(1, 13)
+                    ],
+                )
+                if not i:
+                    anexar(
+                        pasta,
+                        "ssd_pcj",
+                        mes,
+                        [
+                            (e, p, f"2026-12-11T{h:02d}:00Z", "", 1)
+                            for p in (74, 25, 26, 27)
+                            for h in range(12, 24)
+                        ],
+                    )
+                    anexar(
+                        pasta,
+                        "open_meteo",
+                        mes,
+                        [
+                            (e, p, f"2026-12-12T{h:02d}:00Z", 2)
+                            for p in (74, 25, 26, 27)
+                            for h in range(1, 13)
+                        ],
+                    )
+                else:
+                    anexar(pasta, "open_meteo", mes, [(e, 27, "2026-12-12T01:00Z", 6)])
+            gerar(pasta, site)
+            self.assertTrue((site / "historico.html").is_file())
+            self.assertEqual(json.loads((site / "indice.json").read_text())["ids"], ids[::-1])
+            for i, e in enumerate(ids):
+                lote = json.loads((site / f"{e}.json").read_text())
+                self.assertEqual(lote["chuva"], [3] * 4)
+                self.assertEqual(lote["cenarios"]["open_meteo"]["chuva"], [6 + i, 6, 6, 6])

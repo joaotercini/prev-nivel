@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='8' fill='%23103938'/%3E%3Cpath d='M3 12Q10 6 18 11T33 10M3 19Q10 13 18 18T33 17M3 26Q10 20 18 25T33 24' fill='none' stroke='%2374d7be' stroke-width='3'/%3E%3C/svg%3E"
+    />
+    <title>Rio Piracicaba · Previsão de nível</title>
+    <meta name="theme-color" content="#103938" />
+    <link rel="stylesheet" href="estilo.css" />
+    <script defer src="boletim.js"></script>
+    <script defer src="pagina.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <div class="marca">
+          <svg
+            width="34"
+            height="34"
+            viewBox="0 0 36 36"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="3"
+            aria-hidden="true"
+          >
+            <path d="M2 11Q10 4 18 10T34 9M2 19Q10 12 18 18T34 17M2 27Q10 20 18 26T34 25" /></svg
+          >Prev Nível
+        </div>
+        <nav>
+          <a href="./">Última previsão</a><a href="historico.html">Histórico e avaliação</a
+          ><a href="#metodo">Método</a>
+        </nav>
+        <span class="tag">Experimental</span>
+      </div>
+    </header>
+    <main class="wrap" id="boletim">
+      <div class="hero">
+        <canvas id="paisagem" width="1320" height="380" aria-hidden="true"></canvas>
+        <div>
+          <div class="label">Previsão experimental</div>
+          <h1>Rio Piracicaba</h1>
+          <p>Parque da Rua do Porto · Piracicaba, SP</p>
+        </div>
+      </div>
+      <p id="estado" role="status">Consultando o histórico…</p>
+      <div id="painel" hidden>
+        <section class="filtros">
+          <div id="ultima" class="ultima"></div>
+          <label id="escolher" hidden
+            >Emissão (Brasília)
+            <select id="emissao"></select
+          ></label>
+          <label
+            >Cenário de chuva
+            <select id="cenario"></select
+          ></label>
+          <div class="acoes">
+            <button id="baixar">
+              <svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" /></svg>Baixar PNG
+            </button>
+            <button id="compartilhar" class="primario">
+              <svg viewBox="0 0 24 24">
+                <circle cx="5" cy="12" r="3" />
+                <circle cx="18" cy="5" r="3" />
+                <circle cx="18" cy="19" r="3" />
+                <path d="m8 11 7-5M8 13l7 5" /></svg
+              >Compartilhar
+            </button>
+          </div>
+        </section>
+        <section class="bloco">
+          <div class="numeros" id="numeros"></div>
+          <div class="topo">
+            <h2>Chuva e nível do rio</h2>
+            <label class="check"><input type="checkbox" id="comparar" />Comparar cenários</label>
+          </div>
+          <div id="legenda"></div>
+          <div class="chuvas">
+            <b>Chuva em 3 h (mm)</b><span id="observada"></span><span id="prevista"></span>
+          </div>
+          <div class="grafico">
+            <canvas
+              id="grafico"
+              role="img"
+              aria-label="Chuva acumulada em três horas e curvas horárias de nível, em metros."
+            ></canvas
+            ><output id="dica" hidden></output>
+          </div>
+          <div id="cotas"></div>
+          <p id="picoHistorico"></p>
+          <div class="rodape">
+            <span id="referencia"></span><span>Horário de Brasília · Nível em metros</span>
+          </div>
+        </section>
+        <section class="bloco">
+          <h2>Probabilidade por faixa de nível</h2>
+          <p>Valores no fim de cada intervalo de três horas.</p>
+          <div class="rolar"><table id="probabilidades"></table></div>
+        </section>
+        <section class="bloco" id="avaliar" hidden>
+          <h2>Previsão e observação desta emissão</h2>
+          <p>
+            O erro é a mediana prevista menos o nível observado. Horários sem leitura ficam em branco.
+          </p>
+          <div class="rolar"><table id="pareados"></table></div>
+        </section>
+        <details class="bloco">
+          <summary>Detalhamento hora a hora</summary>
+          <p>Mediana, intervalo entre P05 e P95 e probabilidade de cada faixa.</p>
+          <div class="rolar"><table id="tabela"></table></div>
+        </details>
+        <section class="bloco" id="desempenho" hidden>
+          <h2>Desempenho por antecedência</h2>
+          <p id="resumo"></p>
+          <div class="rolar"><table id="metricas"></table></div>
+        </section>
+      </div>
+      <section class="bloco" id="metodo">
+        <h2>Como ler o boletim</h2>
+        <p>
+          As barras mostram a chuva média nos quatro postos, acumulada em blocos de três horas. No ECMWF,
+          também calculamos a média dos 51 membros. Um traço indica falta de dados. A cor de cada cota
+          corresponde à da tabela de probabilidades.
+        </p>
+        <p>
+          O nível observado é a média da hora encerrada no posto 27 do SSD PCJ. A previsão cobre as 12
+          horas seguintes à referência. O losango destaca o maior pico da mediana quando há subida seguida de queda dentro da janela, contando o nível inicial. A
+          comparação histórica usa a leitura de 6,34 m em 07/12/2026 do SOS Piracicaba. A linha prevista
+          representa a mediana. O intervalo P05–P95 reúne os 90% centrais das simulações, sem garantia de
+          cobertura real.
+        </p>
+        <p>
+          O ECMWF IFS usa 51 membros. Open-Meteo e WRF-CPTEC usam uma trajetória de chuva cada. Todos
+          incorporam os erros históricos do modelo. A comparação mostra as medianas da mesma emissão.
+        </p>
+        <p>
+          As faixas começam em 3,20 m (atenção), 3,70 m (alerta), 4,20 m (emergência) e 4,70 m
+          (extravasamento). Os percentuais valem para cada hora separadamente.
+        </p>
+        <strong>Previsão experimental. Consulte a Defesa Civil para alertas oficiais.</strong>
+      </section>
+      <footer>
+        SSD PCJ · Open-Meteo · ECMWF · CPTEC/INPE
+        <a href="https://github.com/joaotercini/prev-nivel">Código e metodologia ↗</a>
+      </footer>
+    </main>
+    <dialog id="opcoes">
+      <div class="topo">
+        <h2>Compartilhar boletim</h2>
+        <button id="fechar" aria-label="Fechar">×</button>
+      </div>
+      <p id="selecao"></p>
+      <button id="enviar">Enviar pelo dispositivo</button><button id="imagem">Copiar imagem</button
+      ><button id="link">Copiar link</button
+      ><input id="endereco" aria-label="Endereço do boletim" readonly hidden />
+      <p id="retorno" role="status"></p>
+    </dialog>
+  </body>
+</html>
