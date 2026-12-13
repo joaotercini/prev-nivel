@@ -133,6 +133,14 @@ h1 {
 .hero p {
   font-size: 16px;
 }
+#validade {
+  line-height: 1.6;
+}
+#validade a {
+  color: inherit;
+  text-decoration: underline;
+}
+#validade,
 #estado {
   background: #fff2da;
   color: #785020;

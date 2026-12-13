@@ -70,6 +70,7 @@ def gerar(dados, destino):
     niveis = {}
     indice = []
     ultima = None
+    falhas_ssd = set()
     # A média SSD vem identificada pelo início. No gráfico, usamos o fim da hora.
     for arquivo in sorted((dados / "execucoes").glob("*.csv")):
         mes = arquivo.stem
@@ -82,9 +83,13 @@ def gerar(dados, destino):
                 observacoes[e].append((fim, float(nivel)))
         lotes = defaultdict(dict)
         for e, posto, _, fonte, status, _, _, _, recebido, *_ in ler(dados, "execucoes", mes):
+            if e != ultima:
+                ultima = e
+                falhas_ssd.clear()
+            if fonte in ("nivel", "chuva") and status == "erro":
+                falhas_ssd.add(fonte)
             if posto != "27":
                 continue
-            ultima = e
             if fonte.startswith("modelo_") and status == "ok":
                 lotes[e][fonte.removeprefix("modelo_")] = {"emissao": recebido, "horas": []}
         for e, posto, fonte, ref, _, h, nivel, *valores in ler(dados, "previsoes_nivel", mes):
@@ -157,7 +162,17 @@ def gerar(dados, destino):
                     linha[1] += abs(p50 - obs)
                     linha[2] += p50 - obs
                     linha[3] += p05 <= obs <= p95
-    escrever(destino / "indice.json", {"ids": indice[::-1], "ultima": ultima, "metricas": metricas})
+    fim = max(niveis, default=None)
+    escrever(
+        destino / "indice.json",
+        {
+            "ids": indice[::-1],
+            "ultima": ultima,
+            "falhas_ssd": sorted(falhas_ssd),
+            "leitura": [fim.strftime(FORMATO), niveis[fim]] if fim else None,
+            "metricas": metricas,
+        },
+    )
     publicadas = set(indice)
     for arquivo in destino.glob("*.json"):
         if len(arquivo.stem) == 20 and arquivo.stem.isdecimal() and arquivo.stem not in publicadas:

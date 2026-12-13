@@ -84,6 +84,45 @@ function tabela(id, titulos, linhas) {
     linhas.map((r) => "<tr>" + r.map((v) => "<td>" + v + "</td>").join("") + "</tr>").join("") +
     "</tbody>";
 }
+function verificarValidade() {
+  if (historico || !indice) return;
+  if (!indice.ultima && !lote) {
+    $("validade").hidden = true;
+    return;
+  }
+  const agora = Date.now();
+  const fim = lote ? Date.parse(atual().ref) + 12 * horaMs : 0;
+  const venceu = agora >= fim;
+  // Uma hora completa sem a atualização prevista, tolerando a execução dentro da hora.
+  const atraso = lote && agora >= Date.parse(atual().ref) + 2 * horaMs;
+  const semEmissao = indice.ultima !== emissao.value;
+  $("painel").hidden = venceu;
+  $("validade").hidden = !venceu && !atraso && !semEmissao;
+  if ($("validade").hidden) return;
+
+  $("situacao").textContent = venceu
+    ? "Sem previsão vigente"
+    : "Atualização pendente · Previsão válida até " + data(fim) + " (Brasília)";
+  const detalhes = [];
+  if (indice.ultima)
+    detalhes.push("Última execução registrada em " + data(instante(indice.ultima)) + ".");
+  if (indice.falhas_ssd?.length && semEmissao) {
+    const tipos = indice.falhas_ssd.map((f) => (f === "nivel" ? "nível" : "chuva"));
+    detalhes.push("Falha na coleta de " + tipos.join(" e ") + " do SSD PCJ.");
+  } else if (semEmissao && lote) detalhes.push("Essa execução não gerou nova previsão.");
+  if (indice.leitura)
+    detalhes.push(
+      "Última leitura em Piracicaba: " +
+        metro(indice.leitura[1]) +
+        " em " +
+        data(indice.leitura[0]) +
+        ".",
+    );
+  if (venceu && lote) detalhes.push("A última previsão terminou em " + data(fim) + ".");
+  $("detalhe").textContent = detalhes.join(" ") + " Horários de Brasília.";
+  $("anterior").hidden = !venceu || !lote;
+  if (venceu && lote) $("anterior").href = linkBoletim();
+}
 function render() {
   const nome = cenario.value,
     c = atual(),
@@ -98,14 +137,12 @@ function render() {
   else url.searchParams.delete("comparar");
   history.replaceState(null, "", url.href + location.hash);
   const mensagens = [];
-  if (emissao.value !== indice.ids[0]) mensagens.push("Você está consultando uma emissão histórica.");
-  else if (indice.ultima !== emissao.value)
-    mensagens.push("Última execução sem nova previsão. Exibindo a emissão anterior.");
-  if (Date.now() >= ref + 12 * horaMs) mensagens.push("O período desta previsão já terminou.");
+  if (historico) mensagens.push("Você está consultando uma emissão histórica.");
   if (Object.keys(lote.cenarios).length < 3)
     mensagens.push("Alguns cenários ficaram indisponíveis nesta emissão.");
   aviso(mensagens.join(" "));
   $("painel").hidden = false;
+  verificarValidade();
   $("ultima").innerHTML = "Última emissão · Brasília<strong>" + data(c.emissao) + "</strong>";
   $("observada").textContent = "Observada · 12 h   " + total(lote.chuva);
   $("prevista").textContent = "Prevista · 12 h   " + total(c.chuva);
@@ -126,9 +163,9 @@ function render() {
   );
   $("dica").hidden = true;
   $("numeros").innerHTML = [
-    ["Nível observado", c.inicial, 0],
+    ["Nível na referência", c.inicial, 0],
     ...(maior ? [["Pico previsto", maior[4], maior[0]]] : []),
-    ["Em 12 horas", c.horas[11][4], 12],
+    ["Fim da previsão", c.horas[11][4], 12],
   ]
     .map(
       ([titulo, v, i]) =>
@@ -274,7 +311,12 @@ async function iniciar(novo) {
     $("painel").hidden = true;
     emissao.replaceChildren();
     lote = null;
-    aviso("Ainda não há previsões de nível publicadas. Aguardando a primeira emissão.");
+    verificarValidade();
+    aviso(
+      historico || !indice.ultima
+        ? "Ainda não há previsões de nível publicadas. Aguardando a primeira emissão."
+        : "",
+    );
     return;
   }
   const params = new URLSearchParams(location.search),
@@ -345,7 +387,9 @@ function linkBoletim() {
   return url.href;
 }
 async function atualizar() {
-  if (historico || document.hidden || $("opcoes").open) return;
+  if (historico || document.hidden) return;
+  if (lote && !cenario.disabled) verificarValidade();
+  if ($("opcoes").open) return;
   try {
     const novo = await lerJson("indice.json");
     if (
@@ -355,12 +399,6 @@ async function atualizar() {
       (!lote && novo.ids.length)
     )
       await iniciar(novo);
-    else if (
-      lote &&
-      Date.now() >= Date.parse(atual().ref) + 12 * horaMs &&
-      !$("estado").textContent.includes("terminou")
-    )
-      render();
   } catch {
     aviso("Não foi possível atualizar. Verifique a hora da emissão.");
   }

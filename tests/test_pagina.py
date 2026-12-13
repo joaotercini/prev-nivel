@@ -16,6 +16,21 @@ class TestPagina(unittest.TestCase):
             self.assertEqual(indice["ids"], [])
             self.assertTrue((pasta / "site/index.html").exists())
 
+    def test_falha_ssd_sem_nova_previsao(self):
+        with TemporaryDirectory() as tmp:
+            pasta = Path(tmp)
+            e = "20261213030700000000"
+            inicio = "2026-12-13T03:07Z"
+            anexar(
+                pasta / "dados", "execucoes", "2026-12",
+                [(e, 26, inicio, "chuva", "erro", 0, "timeout", "local", inicio, "", "", "")],
+            )
+            gerar(pasta / "dados", pasta / "site")
+            indice = json.loads((pasta / "site/indice.json").read_text())
+            self.assertEqual(indice["falhas_ssd"], ["chuva"])
+            self.assertEqual(indice["ultima"], e)
+            self.assertIsNone(indice["leitura"])
+
     def test_revisao_na_virada_do_mes(self):
         with TemporaryDirectory() as tmp:
             dados = Path(tmp) / "dados"
@@ -74,6 +89,7 @@ class TestPagina(unittest.TestCase):
             )
             gerar(dados, site)
             indice = json.loads((site / "indice.json").read_text())
+            self.assertEqual(indice["leitura"], ["2027-01-01T00:00Z", 3.5])
             self.assertEqual(indice["metricas"]["open_meteo"][0], [1, 0.5, -0.5, 1])
             self.assertEqual(indice["metricas"]["open_meteo"][1], [0, 0, 0, 0])
             salvo = json.loads((site / f"{e}.json").read_text())
