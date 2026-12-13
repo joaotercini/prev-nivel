@@ -43,70 +43,6 @@ function texto(ctx, s, x, y, tam, cor = tinta, peso = 500, alinhamento = "left")
   ctx.textAlign = alinhamento;
   ctx.fillText(s, x, y);
 }
-function paisagem(ctx, x, y, w, h) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(w / 660, h / 190);
-  function forma(d, cor) {
-    ctx.fillStyle = cor;
-    ctx.fill(new Path2D(d));
-  }
-  function linha(d, cor, l = 1) {
-    ctx.strokeStyle = cor;
-    ctx.lineWidth = l;
-    ctx.stroke(new Path2D(d));
-  }
-  ctx.fillStyle = "#efb461";
-  ctx.beginPath();
-  ctx.arc(463, 79, 43, 0, 7);
-  ctx.fill();
-  forma("M0 114 Q120 101 189 75 T322 80 Q450 110 539 65 Q600 39 660 58V146H0Z", "#dbe7d7");
-  forma("M0 108Q95 119 162 99T301 99Q394 65 475 99Q533 108 594 78L660 75V139H0Z", "#a3c9b6");
-  forma("M0 131Q195 107 380 118T660 121V190H0Z", "#92cec3");
-  forma("M0 138Q229 118 413 136Q553 143 497 157Q440 174 290 170L80 190H0Z", "#cbe7da");
-  forma("M8 145Q141 128 265 140T260 165Q190 171 149 190H0Z", "#f4f6f1");
-  for (let i = 0; i < 7; i++) {
-    let a = 92 + 74 * i;
-    forma("M" + a + " 133v-31h74v31h-7v-5c0-26-60-26-60 0v5Z", "#377f74");
-    forma("M" + a + " 136h11l-5 14Z", "#6cb4a8");
-  }
-  linha("M78 101H620", "#19534d", 4);
-  linha("M81 95H614", "#19534d", 1.6);
-  for (let i = 82; i < 620; i += 10) linha("M" + i + " 95v6", "#19534d", 1.3);
-  for (let i = 120; i < 600; i += 81) linha("M" + i + " 95v-12h6", "#19534d", 1.6);
-  for (const [a, b, r] of [
-    [620, 105, 46],
-    [660, 80, 42],
-    [579, 99, 23],
-    [121, 113, 26],
-    [64, 105, 44],
-    [535, 112, 17],
-  ]) {
-    ctx.fillStyle = "#27685e";
-    ctx.beginPath();
-    ctx.arc(a, b, r, 0, 7);
-    ctx.fill();
-    linha("M" + a + " 132v-41m0 20l-10 -10", "#154740", 3);
-  }
-  forma("M660 104Q568 110 532 134Q626 140 538 158Q468 165 435 190H660Z", "#1b574e");
-  forma("M0 96Q150 124 196 137L0 158Z", "#448e78");
-  for (let i = 0; i < 48; i++) {
-    const a = 185 + ((i * 97) % 342),
-      b = 136 + ((i * 43) % 53);
-    if (b < 164 || a < 430) linhaAgua(a, b, i);
-  }
-  function linhaAgua(a, b, i) {
-    linha("M" + a + " " + b + "h" + (10 + (i % 5) * 7), i % 3 ? "#ffffff92" : "#459b9077", 1.6);
-  }
-  for (const [a, b] of [
-    [324, 44],
-    [352, 33],
-    [359, 56],
-  ])
-    linha("M" + a + " " + b + "q6 -2 10 4q3 -6 10 -7", "#32726a", 1.8);
-  ctx.restore();
-}
-
 const limites = [
   [4.7, "Extravasamento", "#d73646", "≥ 4,70"],
   [4.2, "Emergência", "#8542b0", "4,20 a < 4,70"],
@@ -304,7 +240,7 @@ function grafico(ctx, w, h, lote, nome, comparar, escala = 1, avaliar = false) {
   }
   return { l, dir, x, top };
 }
-function png(lote, nome, comparar) {
+async function png(lote, nome, comparar) {
   const c = lote.cenarios[nome],
     ref = Date.parse(c.ref),
     maior = pico(c);
@@ -314,7 +250,27 @@ function png(lote, nome, comparar) {
   const ctx = el.getContext("2d");
   ctx.fillStyle = fundo;
   ctx.fillRect(0, 0, 1080, 1350);
-  paisagem(ctx, 466, 0, 614, 178);
+  const imagem = document.getElementById("paisagem");
+  // O boletim continua disponível se a ilustração falhar.
+  await imagem.decode().catch(() => {});
+  if (imagem.naturalWidth) {
+    const largura = 575;
+    const altura = largura * imagem.naturalHeight / imagem.naturalWidth;
+    const x = el.width - largura;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, 0, largura, 190);
+    ctx.clip();
+    ctx.globalCompositeOperation = "multiply";
+    ctx.drawImage(imagem, x, (190 - altura) * 0.68, largura, altura);
+    ctx.globalCompositeOperation = "source-over";
+    const transicao = ctx.createLinearGradient(x, 0, x + 100, 0);
+    transicao.addColorStop(0, fundo);
+    transicao.addColorStop(1, fundo + "00");
+    ctx.fillStyle = transicao;
+    ctx.fillRect(x, 0, 100, 190);
+    ctx.restore();
+  }
   texto(ctx, "PREV NÍVEL    /    EXPERIMENTAL", 48, 48, 20, "#08786d", 700);
   ctx.fillStyle = tinta;
   ctx.font = "54px Georgia";

@@ -9,6 +9,7 @@ from itertools import groupby
 from pathlib import Path
 from statistics import fmean
 
+from . import previas
 from .comum import CENARIOS, FORMATO, HORA, JANELA
 from .historico import ler
 
@@ -62,7 +63,7 @@ def ensemble_mes(dados, mes):
 def gerar(dados, destino):
     destino.mkdir(parents=True, exist_ok=True)
     for arquivo in (Path(__file__).resolve().parents[1] / "site").iterdir():
-        if arquivo.suffix in {".html", ".js", ".css"}:
+        if arquivo.suffix in {".html", ".js", ".css", ".webp"}:
             shutil.copyfile(arquivo, destino / arquivo.name)
 
     shutil.copyfile(destino / "index.html", destino / "historico.html")
@@ -147,9 +148,11 @@ def gerar(dados, destino):
 
     # Compara P50 à última revisão disponível do observado, por hora de validade.
     metricas = {c: [[0, 0, 0, 0] for _ in range(JANELA)] for c in CENARIOS}
+    ponte = previas.preparar(destino)
     for e in indice:
         lote = json.loads((destino / f"{e}.json").read_text())
         ref = datetime.strptime(next(iter(lote["cenarios"].values()))["ref"], FORMATO)
+        previas.publicar(destino, e, lote, ponte, e == indice[-1])
         lote["realizado"] = [niveis.get(ref + h * HORA) for h in range(1, JANELA + 1)]
         escrever(destino / f"{e}.json", lote)
         for nome, c in lote["cenarios"].items():

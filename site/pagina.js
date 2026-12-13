@@ -1,6 +1,5 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
-paisagem($("paisagem").getContext("2d"), 0, 0, 1320, 380);
 let indice,
   lote,
   geometria,
@@ -207,7 +206,7 @@ function render() {
     "probabilidades",
     ["Condição", "Nível (m)", ...marcos.map((h) => "+" + h + " h<br>" + horaCurta(ref + h * horaMs))],
     limites.map(([, n, cor, intervalo], j) => [
-      "<i style='border-color:" + cor + "'></i>" + n,
+      "<i style='border-color:" + cor + "'></i>" + n + "<span class=intervalo>" + intervalo + " m</span>",
       intervalo,
       ...marcos.map((h) => numero(c.horas[h - 1][8 + j], 1) + "%"),
     ]),
@@ -349,6 +348,9 @@ $("compartilhar").onclick = () => {
   $("opcoes").showModal();
 };
 $("fechar").onclick = () => $("opcoes").close();
+$("whatsapp").onclick = () => {
+  window.open("https://wa.me/?text=" + encodeURIComponent(linkBoletim()), "_blank", "noopener,noreferrer");
+};
 $("enviar").onclick = async () => {
   try {
     if (navigator.canShare?.({ files: [arquivo] })) await navigator.share({ files: [arquivo] });
@@ -380,9 +382,13 @@ $("imagem").onclick = async () => {
   }
 };
 function linkBoletim() {
-  const url = new URL("historico.html", location.href);
-  url.searchParams.set("emissao", emissao.value);
-  url.searchParams.set("cenario", cenario.value);
+  const vigente = !historico && Date.now() < Date.parse(atual().ref) + 12 * horaMs;
+  const caminho = vigente ? "boletins/" + emissao.value + "-" + cenario.value + ".html" : "historico.html";
+  const url = new URL(caminho, location.href);
+  if (!vigente) {
+    url.searchParams.set("emissao", emissao.value);
+    url.searchParams.set("cenario", cenario.value);
+  }
   if (comparar.checked) url.searchParams.set("comparar", "1");
   return url.href;
 }

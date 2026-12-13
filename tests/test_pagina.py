@@ -15,6 +15,7 @@ class TestPagina(unittest.TestCase):
             indice = json.loads((pasta / "site/indice.json").read_text())
             self.assertEqual(indice["ids"], [])
             self.assertTrue((pasta / "site/index.html").exists())
+            self.assertGreater((pasta / "site/piracicaba.webp").stat().st_size, 0)
 
     def test_falha_ssd_sem_nova_previsao(self):
         with TemporaryDirectory() as tmp:
@@ -92,6 +93,12 @@ class TestPagina(unittest.TestCase):
             self.assertEqual(indice["leitura"], ["2027-01-01T00:00Z", 3.5])
             self.assertEqual(indice["metricas"]["open_meteo"][0], [1, 0.5, -0.5, 1])
             self.assertEqual(indice["metricas"]["open_meteo"][1], [0, 0, 0, 0])
+            previa = (site / "boletins" / f"{e}-open_meteo.html").read_text()
+            self.assertIn('property="og:title"', previa)
+            self.assertIn(f"{e}-open_meteo.jpg", previa)
+            self.assertIn(f"emissao={e}&amp;cenario=open_meteo", previa)
+            self.assertTrue((site / "boletins" / f"{e}-open_meteo.jpg").is_file())
+            self.assertIn('property="og:image"', (site / "index.html").read_text())
             salvo = json.loads((site / f"{e}.json").read_text())
             self.assertEqual(salvo["obs"][-2:], [3.2, 3.1])
             self.assertIsNone(salvo["obs"][0])
@@ -166,6 +173,12 @@ class TestPagina(unittest.TestCase):
             gerar(pasta, site)
             self.assertTrue((site / "historico.html").is_file())
             self.assertEqual(json.loads((site / "indice.json").read_text())["ids"], ids[::-1])
+            boletins = site / "boletins"
+            self.assertEqual(list(boletins.glob("*.jpg")), [boletins / f"{ids[-1]}-open_meteo.jpg"])
+            antigo = (boletins / f"{ids[0]}-open_meteo.html").read_text()
+            self.assertNotIn("og:", antigo)
+            self.assertIn(f"emissao={ids[0]}", antigo)
+            self.assertNotIn("og:", (site / "historico.html").read_text())
             for i, e in enumerate(ids):
                 lote = json.loads((site / f"{e}.json").read_text())
                 self.assertEqual(lote["chuva"], [3] * 4)

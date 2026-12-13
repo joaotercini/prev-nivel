@@ -38,7 +38,7 @@
     </header>
     <main class="wrap" id="boletim">
       <div class="hero">
-        <canvas id="paisagem" width="1320" height="380" aria-hidden="true"></canvas>
+        <img id="paisagem" src="piracicaba.webp" alt="" fetchpriority="high" />
         <div>
           <div class="label">Previsão experimental</div>
           <h1>Rio Piracicaba</h1>
@@ -76,7 +76,7 @@
             </button>
           </div>
         </section>
-        <section class="bloco">
+        <section class="bloco hidrograma">
           <div class="numeros" id="numeros"></div>
           <div class="topo">
             <h2>Chuva e nível do rio</h2>
@@ -158,6 +158,7 @@
         <button id="fechar" aria-label="Fechar">×</button>
       </div>
       <p id="selecao"></p>
+      <button id="whatsapp" class="primario">Compartilhar no WhatsApp</button>
       <button id="enviar">Enviar pelo dispositivo</button><button id="imagem">Copiar imagem</button
       ><button id="link">Copiar link</button
       ><input id="endereco" aria-label="Endereço do boletim" readonly hidden />
