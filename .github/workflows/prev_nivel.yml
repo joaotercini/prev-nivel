@@ -16,26 +16,35 @@ jobs:
     name: Execução horária
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.14'
           cache: pip
       - run: python -m pip install -r requirements.txt
       - run: python -m unittest discover -s tests
-      - name: Executar prev_nivel
+      - name: Coletar dados e prever o nível
         id: execucao
         run: python -m prev_nivel
       - id: integridade
         if: always() && (steps.execucao.outcome == 'success' || steps.execucao.outcome == 'failure')
         run: python -m prev_nivel.verificar
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always() && steps.execucao.outcome != 'skipped'
         with:
           name: prev-nivel-${{ github.run_id }}-${{ github.run_attempt }}
           path: dados/*/*.csv
           retention-days: 7
+      - name: Informar que o versionamento está desativado
+        if: >-
+          always() && steps.integridade.outcome == 'success' &&
+          github.ref == 'refs/heads/main' && vars.GRAVAR_HISTORICO != 'true'
+        run: |
+          echo 'Os CSVs não foram gravados na main. Para habilitar a gravação, defina a variável de repositório `GRAVAR_HISTORICO` como `true`.' >> "$GITHUB_STEP_SUMMARY"
       - name: Versionar históricos e falhas
         if: >-
           always() && steps.integridade.outcome == 'success' && vars.GRAVAR_HISTORICO == 'true' &&

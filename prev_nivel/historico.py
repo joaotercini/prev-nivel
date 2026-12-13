@@ -4,9 +4,15 @@ import csv
 from datetime import datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
-from .comum import FORMATO, HORA
+from .comum import FORMATO, HISTORICO, HORA, JANELA
 
 CAMPOS = {
+    "ecmwf_ifs025": "membro," + ",".join(f"h{h:02d}_mm" for h in range(1, JANELA + 1)),
+    "previsoes_nivel": (
+        "cenario,referencia_utc,validade_utc,antecedencia_h,nivel_inicial_m,"
+        "p05_m,p25_m,p37_5_m,p50_m,p62_5_m,p75_m,p95_m,"
+        "extravasamento_pct,emergencia_pct,alerta_pct,atencao_pct,normal_pct"
+    ),
     "ssd_pcj": "inicio_hora_utc,nivel_medio_m,chuva_acumulada_mm",
     "open_meteo": "data_hora_utc,chuva_mm",
     "wrf_cptec": "data_hora_utc,chuva_mm",
@@ -69,7 +75,7 @@ def atualizar(estado, posto, hora, valores):
     return mudancas
 
 
-def carregar(pasta, meses, desde="", identificador=None):
+def carregar(pasta, meses, desde="", identificador=None, ate=None):
     """Lê cada CSV uma vez e retém apenas horas que ainda podem ser consultadas."""
     observacoes = {}
     previsoes = {}
@@ -78,16 +84,18 @@ def carregar(pasta, meses, desde="", identificador=None):
         for execucao, posto, _, fonte, status, _, _, _, _, lat, lon, ciclo in ler(
             pasta, "execucoes", mes
         ):
+            if ate and execucao > ate:
+                continue
             if identificador and execucao >= identificador:
                 raise ValueError("execução repetida ou fora de ordem")
             if status == "ok" and fonte == "wrf_cptec":
                 diario[execucao, posto] = (ciclo, lat, lon)
-        for _, posto, hora, *valores in ler(pasta, "ssd_pcj", mes):
-            if hora >= desde:
+        for execucao, posto, hora, *valores in ler(pasta, "ssd_pcj", mes):
+            if hora >= desde and (not ate or execucao <= ate):
                 atualizar(observacoes, posto, hora, valores)
         for fonte in ("open_meteo", "wrf_cptec"):
             for execucao, posto, fim, mm in ler(pasta, fonte, mes):
-                if fim < desde:
+                if fim < desde or (ate and execucao > ate):
                     continue
                 ciclo, lat, lon = diario[execucao, posto] if fonte == "wrf_cptec" else ("", "", "")
                 previsoes[fonte, posto, ciclo, fim] = (mm, lat, lon)
@@ -99,7 +107,7 @@ def carregar_recente(pasta, agora):
     # Até 72 h nos arquivos migrados, incluindo previsões do mês anterior.
     meses = [anteriores(mes), mes] if agora.day <= 3 else [mes]
     return carregar(
-        pasta, meses, (agora - 3 * HORA).strftime(FORMATO), agora.strftime("%Y%m%d%H%M%S%f")
+        pasta, meses, (agora - HISTORICO * HORA).strftime(FORMATO), agora.strftime("%Y%m%d%H%M%S%f")
     )
 
 
@@ -117,6 +125,11 @@ def salvar(pasta, agora, versao, lotes, historico=None):
                 hora = datetime.fromisoformat(inicio).strftime("%Y-%m-%dT%H:%MZ")
                 par = observados.setdefault((posto, hora), ["", ""])
                 par[0 if fonte == "nivel" else 1] = formatar(valor, 3 if fonte == "nivel" else 2)
+        elif fonte == "ecmwf_ifs025":
+            if linhas:
+                _, lat, lon, _ = linhas[0]
+            for membro, _, _, chuva in linhas:
+                saida[fonte].append((*chave, membro, *(formatar(v) for v in chuva)))
         elif fonte in ("open_meteo", "wrf_cptec"):
             if linhas:
                 ciclo, _, _, lat, lon = linhas[0]
@@ -147,6 +160,10 @@ def salvar(pasta, agora, versao, lotes, historico=None):
         novos = atualizar(estado, posto, hora, valores)
         if novos != ["", ""]:
             saida["ssd_pcj"].append((identificador, posto, hora, *novos))
+    gravar(pasta, mes, saida)
+
+
+def gravar(pasta, mes, saida):
     # Escritor único. Desfaz anexos se uma gravação posterior falhar.
     tamanhos = {}
     try:

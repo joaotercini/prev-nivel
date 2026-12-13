@@ -33,9 +33,9 @@ class TestColeta(unittest.TestCase):
             with (pasta / "execucoes/2026-12.csv").open() as f:
                 log = list(csv.DictReader(f))
             self.assertEqual(
-                [r["status"] for r in log], (["ok", "ok", "erro"] * 4 + ["erro"] * 4) * 2
+                [r["status"] for r in log], (["ok", "ok", "erro"] * 4 + ["erro"] * 8) * 2
             )
-            self.assertNotEqual(log[0]["id_execucao"], log[16]["id_execucao"])
+            self.assertNotEqual(log[0]["id_execucao"], log[20]["id_execucao"])
             self.assertNotIn("corpo_base64", log[0])
             self.assertEqual(len(list(ler(pasta, "ssd_pcj", "2026-12"))), 12)
             verificar("2026-12", pasta)

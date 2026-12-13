@@ -4,7 +4,7 @@ import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from .comum import FORMATO, JANELA, numero
+from .comum import CENARIOS, FORMATO, HISTORICO, JANELA, numero
 from .fontes.wrf_cptec import HORIZONTE
 from .historico import anteriores, carregar, formatar, ler
 
@@ -12,6 +12,49 @@ from .historico import anteriores, carregar, formatar, ler
 def exigir(condicao, detalhe):
     if not condicao:
         raise ValueError(f"histórico inconsistente: {detalhe}")
+
+
+def verificar_modelo(pasta, mes, registros):
+    membros = {}
+    for e, p, m, *valores in ler(pasta, "ecmwf_ifs025", mes):
+        chave = e, p, "ecmwf_ifs025"
+        vistos = membros.setdefault(chave, set())
+        exigir(registros.get(chave) == 51 and int(m) not in vistos and 0 <= int(m) < 51, chave)
+        exigir(all(numero(float(v)) >= 0 and formatar(v) == v for v in valores), chave)
+        vistos.add(int(m))
+    horizontes = {}
+    for e, p, fonte, ref, fim, h, nivel, *valores in ler(pasta, "previsoes_nivel", mes):
+        chave = e, p, "modelo_" + fonte
+        vistos = horizontes.setdefault(chave, set())
+        inicio = datetime.strptime(e[:10], "%Y%m%d%H")
+        exigir(p == "27" and fonte in CENARIOS and registros.get(chave) == JANELA, chave)
+        exigir(1 <= int(h) <= JANELA and int(h) not in vistos, chave)
+        exigir(
+            ref == inicio.strftime(FORMATO)
+            and fim == (inicio + timedelta(hours=int(h))).strftime(FORMATO),
+            chave,
+        )
+        exigir(
+            all(
+                registros.get((e, posto, f))
+                for posto in ("74", "25", "26", "27")
+                for f in ("nivel", "chuva", fonte)
+            ),
+            chave,
+        )
+        exigir(formatar(numero(float(nivel)), 3) == nivel, chave)
+        q = [numero(float(v)) for v in valores[:7]]
+        prob = [numero(float(v)) for v in valores[7:]]
+        exigir(q == sorted(q) and min(prob) >= 0 and abs(sum(prob) - 100) < 0.00001, chave)
+        vistos.add(int(h))
+    for e in {r[0] for r in registros if r[2].startswith("modelo_")}:
+        exigir(all((e, "27", "modelo_" + f) in registros for f in CENARIOS), e)
+    for chave, n in registros.items():
+        if chave[2] == "ecmwf_ifs025":
+            exigir(n in (0, 51) and len(membros.get(chave, ())) == n, chave)
+        elif chave[2].startswith("modelo_"):
+            exigir(n in (0, JANELA) and len(horizontes.get(chave, ())) == n, chave)
+    return sum(map(len, horizontes.values()))
 
 
 def verificar(mes, pasta=Path("dados")):
@@ -31,18 +74,19 @@ def verificar(mes, pasta=Path("dados")):
         registros[chave] = int(n)
         ciclos[chave] = extras[-1]
     exigir(registros, mes)
+    total = verificar_modelo(pasta, mes, registros)
     estado, disponiveis = carregar(pasta, [anteriores(mes)])
     observados = {}
     for execucao, posto, hora, *valores in ler(pasta, "ssd_pcj", mes):
         chave = (execucao, posto, hora)
         exigir(chave not in observados and any(valores), chave)
         delta = datetime.strptime(execucao[:10], "%Y%m%d%H") - datetime.strptime(hora, FORMATO)
-        exigir(timedelta(hours=1) <= delta <= timedelta(hours=3), chave)
+        exigir(timedelta(hours=1) <= delta <= timedelta(hours=HISTORICO), chave)
         observados[chave] = valores
         for fonte, valor in zip(("nivel", "chuva"), valores, strict=True):
             if valor:
                 exigir(valor == formatar(valor, 3 if fonte == "nivel" else 2), chave)
-                exigir(registros.get((execucao, posto, fonte)) == 3, chave)
+                exigir(delta <= timedelta(hours=registros.get((execucao, posto, fonte), 0)), chave)
     mudancas = {}
     for fonte in ("open_meteo", "wrf_cptec"):
         for execucao, posto, fim, mm in ler(pasta, fonte, mes):
@@ -53,14 +97,16 @@ def verificar(mes, pasta=Path("dados")):
             lote[fim] = mm
     for chave, n in registros.items():
         execucao, posto, fonte = chave
+        if fonte in ("ecmwf_ifs025", *("modelo_" + f for f in CENARIOS)):
+            continue
         exigir(fonte in ("nivel", "chuva", "open_meteo", "wrf_cptec"), chave)
         if not n:
             continue
         inicio = datetime.strptime(execucao, "%Y%m%d%H%M%S%f")
         if fonte in ("nivel", "chuva"):
-            exigir(n == 3, chave)
+            exigir(n in (3, HISTORICO), chave)
             i = 0 if fonte == "nivel" else 1
-            for h in range(1, 4):
+            for h in range(1, n + 1):
                 hora = (inicio - timedelta(hours=h)).strftime("%Y-%m-%dT%H:00Z")
                 valor = observados.get((execucao, posto, hora), ["", ""])[i]
                 k = (posto, hora, i)
@@ -91,7 +137,7 @@ def verificar(mes, pasta=Path("dados")):
                 exigir(k in disponiveis, (chave, fim))
     print(
         f"{len(registros)} consultas, {len(observados)} linhas observadas, "
-        f"{sum(map(len, mudancas.values()))} linhas de chuva prevista"
+        f"{sum(map(len, mudancas.values()))} linhas de chuva prevista, {total} previsões de nível"
     )
 
 

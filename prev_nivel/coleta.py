@@ -8,7 +8,8 @@ from datetime import UTC, datetime
 from functools import cache
 from urllib.request import Request, urlopen
 
-from .fontes import open_meteo, ssd_pcj, wrf_cptec
+from .comum import FORMATO, HISTORICO, HORA
+from .fontes import ecmwf_ifs025, open_meteo, ssd_pcj, wrf_cptec
 from .historico import carregar_recente, salvar
 from .postos import POSTOS
 
@@ -32,9 +33,9 @@ def baixar(url):
         return resposta.read()
 
 
-def consultas(agora):
+def consultas(agora, horas=3):
     for posto in POSTOS:
-        yield from ssd_pcj.consultas(posto, agora)
+        yield from ssd_pcj.consultas(posto, agora, horas)
         yield open_meteo.consulta(posto)
 
 
@@ -57,18 +58,36 @@ def coletar(pasta, obter=baixar, agora=None):
     if obter is baixar:
         certificados()
     historico = carregar_recente(pasta, agora)
+    # Recompõe a janela após a partida ou interrupções, sem imputar dados.
+    completo = all(
+        (str(p), (agora - h * HORA).strftime(FORMATO), i) in historico[0]
+        for p in POSTOS
+        for i in (0, 1)
+        for h in range(4, HISTORICO + 1)
+    )
+    horas = 3 if completo else HISTORICO
     with ThreadPoolExecutor(max_workers=3) as pool:
-        lotes = list(pool.map(lambda c: consultar(c, obter, agora), consultas(agora)))
-    erro = ""
-    try:
-        dados = wrf_cptec.previsao(historico[1], agora, obter)
-    except Exception as exc:
-        dados = {}
-        erro = f"{type(exc).__name__}: {exc}"[:300]
-    for posto in POSTOS:
-        linhas = dados.get(posto, [])
-        falha = erro or ("" if linhas else "WRF sem previsão para o posto")
-        lotes.append((posto, "wrf_cptec", datetime.now(UTC).isoformat(), falha, linhas))
+        lotes = list(pool.map(lambda c: consultar(c, obter, agora), consultas(agora, horas)))
+        if not completo:
+            # Se faltar uma hora antiga, preserve ao menos as observações recentes.
+            curtas = {c[:2]: c for c in consultas(agora)}
+            for j, (p, f, _, erro, _) in enumerate(lotes):
+                if erro and f in ("nivel", "chuva"):
+                    lotes[j] = consultar(curtas[p, f], obter, agora)
+    for fonte, consultar_grade in (
+        ("wrf_cptec", lambda: wrf_cptec.previsao(historico[1], agora, obter)),
+        ("ecmwf_ifs025", lambda: ecmwf_ifs025.consultar(agora, obter)),
+    ):
+        erro = ""
+        try:
+            dados = consultar_grade()
+        except Exception as exc:
+            dados = {}
+            erro = f"{type(exc).__name__}: {exc}"[:300]
+        for posto in POSTOS:
+            linhas = dados.get(posto, [])
+            falha = erro or ("" if linhas else f"{fonte} sem previsão para o posto")
+            lotes.append((posto, fonte, datetime.now(UTC).isoformat(), falha, linhas))
     for posto, fonte, _, erro, linhas in lotes:
         print(f"{posto} {fonte} {erro or len(linhas)}")
     salvar(pasta, agora, os.getenv("GITHUB_SHA", "local"), lotes, historico)
