@@ -3,7 +3,7 @@ from pathlib import Path
 
 import numpy as np
 
-from prev_nivel.modelo import prever
+from prev_nivel.modelo import atributos, prever
 
 
 class TestModelo(unittest.TestCase):
@@ -20,3 +20,17 @@ class TestModelo(unittest.TestCase):
         dados["H74"][0] = 3
         with self.assertRaisesRegex(ValueError, "H74"):
             prever(dados, dados["chuva"])
+
+    def test_lacunas_afetam_apenas_atributos_dependentes(self):
+        with np.load(Path(__file__).parent / "dados/referencia.npz") as amostra:
+            dados = dict(amostra)
+        original = atributos(dados)
+        dados["P25"][-4] = np.nan
+        dados["H74"][-2] = np.nan
+        obtido = atributos(dados)
+        # H74 dif. 1 h e acumulados P25 em 6, 12, 24, 48 e 72 h.
+        original[[19, 36, 40, 44, 48, 52]] = np.nan
+        np.testing.assert_allclose(obtido, original, atol=1e-10, rtol=0)
+        dados["P25"][-1] = np.inf
+        with self.assertRaises(ValueError):
+            atributos(dados)

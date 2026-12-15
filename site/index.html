@@ -52,6 +52,7 @@
         <a id="anterior" href="historico.html" hidden>Consultar a última previsão no histórico</a>
       </section>
       <div id="painel" hidden>
+        <p id="contingencia" role="status" hidden></p>
         <section class="filtros">
           <div id="ultima" class="ultima"></div>
           <label id="escolher" hidden
@@ -126,9 +127,16 @@
       <section class="bloco" id="metodo">
         <h2>Como ler o boletim</h2>
         <p>
-          As barras mostram a chuva média nos quatro postos, acumulada em blocos de três horas. No ECMWF,
+          Para cada hora, calculamos a média da chuva medida nos postos com leitura disponível.
+          As barras somam essas médias em blocos de três horas. A chuva prevista usa as quatro
+          localidades. No ECMWF,
           também calculamos a média dos 51 membros. Um traço indica falta de dados. A cor de cada cota
           corresponde à da tabela de probabilidades.
+        </p>
+        <p>
+          Em contingência, o modelo trata lacunas de Aimaratá ou Carioba sem substituir medições
+          por zero. Piracicaba e Santa Bárbara precisam das 72 horas completas de nível e chuva.
+          A falta de dados pode aumentar a incerteza da previsão.
         </p>
         <p>
           O nível observado é a média da hora encerrada no posto 27 do SSD PCJ. A previsão cobre as 12

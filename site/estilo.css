@@ -144,6 +144,10 @@ h1 {
   color: inherit;
   text-decoration: underline;
 }
+#contingencia {
+  grid-column: 1/-1;
+}
+#contingencia,
 #validade,
 #estado {
   background: #fff2da;
@@ -493,6 +497,9 @@ button:disabled {
   }
   .acoes {
     grid-row: 4;
+  }
+  #painel:has(#contingencia:not([hidden])) .acoes {
+    grid-row: 5;
   }
   .hidrograma {
     display: flex;

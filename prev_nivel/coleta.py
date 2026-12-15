@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from functools import cache
 from urllib.request import Request, urlopen
 
-from .comum import FORMATO, HISTORICO, HORA
+from .comum import FORMATO, HISTORICO, HORA, OPCIONAIS
 from .fontes import ecmwf_ifs025, open_meteo, ssd_pcj, wrf_cptec
 from .historico import carregar_recente, salvar
 from .postos import POSTOS
@@ -91,4 +91,8 @@ def coletar(pasta, obter=baixar, agora=None):
     for posto, fonte, _, erro, linhas in lotes:
         print(f"{posto} {fonte} {erro or len(linhas)}")
     salvar(pasta, agora, os.getenv("GITHUB_SHA", "local"), lotes, historico)
-    return int(any(lote[3] for lote in lotes))
+    # Falhas opcionais continuam no diário. A emissão decide se há dados suficientes.
+    return int(any(
+        erro and not (p in OPCIONAIS and f in ("nivel", "chuva"))
+        for p, f, _, erro, _ in lotes
+    ))

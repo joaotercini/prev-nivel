@@ -4,7 +4,7 @@ import csv
 from datetime import datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
-from .comum import FORMATO, HISTORICO, HORA, JANELA
+from .comum import FORMATO, HISTORICO, HORA, JANELA, OPCIONAIS, POSTOS_MODELO
 
 CAMPOS = {
     "ecmwf_ifs025": "membro," + ",".join(f"h{h:02d}_mm" for h in range(1, JANELA + 1)),
@@ -100,6 +100,20 @@ def carregar(pasta, meses, desde="", identificador=None, ate=None):
                 ciclo, lat, lon = diario[execucao, posto] if fonte == "wrf_cptec" else ("", "", "")
                 previsoes[fonte, posto, ciclo, fim] = (mm, lat, lon)
     return observacoes, previsoes
+
+
+def series_observadas(obs, ref):
+    """Reconstrói apenas o que estava disponível na emissão, sem imputação."""
+    horas = [(ref - h * HORA).strftime(FORMATO) for h in range(HISTORICO, 0, -1)]
+    dados = {}
+    for p in POSTOS_MODELO:
+        for i, tipo in enumerate("HP"):
+            chave = f"{tipo}{p}"
+            valores = [obs.get((str(p), t, i)) for t in horas]
+            if p not in OPCIONAIS and None in valores:
+                raise ValueError(f"Falta {chave} em {horas[valores.index(None)]}")
+            dados[chave] = valores
+    return dados
 
 
 def carregar_recente(pasta, agora):

@@ -59,7 +59,7 @@ def seta(d, x, y, anterior, atual):
         d.line([(x + 10, y - 8), (x + 18, y), (x + 10, y + 8)], cor, 4)
 
 
-def cartao(c, observada, nome, ref, ponte, caminho):
+def cartao(c, lote, nome, ref, ponte, caminho):
     imagem = Image.new("RGB", (800, 420), "white")
     imagem.paste(ponte, (450, -17))
     d = ImageDraw.Draw(imagem)
@@ -68,7 +68,9 @@ def cartao(c, observada, nome, ref, ponte, caminho):
         d.text((x, y), valor, fill=cor, font=fonte(tamanho), anchor="lm")
 
     texto(32, 35, "Rio Piracicaba", 36)
-    texto(32, 79, f"Previsão experimental   /   {nome}", 20, "#08786d")
+    texto(32, 76, f"Previsão experimental   /   {nome}", 20, "#08786d")
+    if lote.get("contingencia"):
+        texto(32, 103, "Em contingência", 18, "#975600")
     d.rounded_rectangle((24, 120, 776, 365), 18, fill="#f4f6f1")
     anterior = c["inicial"]
     condicao, cor = faixa(anterior)
@@ -77,7 +79,7 @@ def cartao(c, observada, nome, ref, ponte, caminho):
     d.ellipse((46, 207, 59, 220), fill=cor)
     texto(68, 213, condicao, 17)
     for x, titulo, periodo, blocos in (
-        (290, "Chuva medida", "Últimas 12 h", observada),
+        (290, "Chuva medida", "Últimas 12 h", lote["chuva"]),
         (535, "Chuva prevista", "Próximas 12 h", c["chuva"]),
     ):
         texto(x, 146, titulo, 20)
@@ -131,13 +133,15 @@ def publicar(destino, e, lote, ponte, ultima):
             f'{nome} · Observado em {ref:%d/%m às %Hh}: {nivel(c["inicial"])}. '
             "Previsão experimental da mediana em 12 h. Horários de Brasília."
         )
+        if lote.get("contingencia"):
+            descricao = "Contingência: " + ", ".join(lote["contingencia"]) + ". " + descricao
         raiz = f"boletins/{e}-{chave}"
         pagina = raiz + ".html"
         # Links enviados enquanto esta emissão era atual continuam abrindo o histórico.
         tags = ""
         if ultima:
             foto = raiz + ".jpg"
-            cartao(c, lote["chuva"], nome, ref, ponte, destino / foto)
+            cartao(c, lote, nome, ref, ponte, destino / foto)
             tags = metadados(titulo, descricao, pagina, foto)
             if primeira:
                 inicio = destino / "index.html"

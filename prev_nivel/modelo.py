@@ -10,12 +10,11 @@ import numpy as np
 from numpy.lib.stride_tricks import sliding_window_view
 from threadpoolctl import threadpool_limits
 
-from .comum import HISTORICO, JANELA
+from .comum import HISTORICO, JANELA, OPCIONAIS, POSTOS_MODELO
 
 MODELOS = Path(__file__).resolve().parents[1] / "modelos"
 COTAS = [3.2, 3.7, 4.2, 4.7]
 QUANTIS = [5, 25, 37.5, 50, 62.5, 75, 95]
-POSTOS_MODELO = (74, 25, 26, 27)
 
 
 @cache
@@ -34,7 +33,7 @@ def atributos(dados):
         for tipo in "HP":
             chave = f"{tipo}{posto}"
             x = dados[chave]
-            if x.shape != (HISTORICO,) or not np.isfinite(x).all():
+            if x.shape != (HISTORICO,) or np.isinf(x).any() or (posto not in OPCIONAIS and np.isnan(x).any()):
                 raise ValueError(f"Série incompleta: {chave}")
             if tipo == "P" and np.any(x < 0):
                 raise ValueError(f"Chuva negativa: {chave}")
@@ -47,9 +46,12 @@ def atributos(dados):
         valores.extend(x[-1] - x[-1 - h] for h in (1, 3, 6, 12, 24))
     valores.extend(dados[f"H{p}"][-1] - valores[0] for p in (25, 26, 74))
     # Mesma ordem de soma e subtração do código de referência.
-    acumulados = [np.r_[0.0, np.cumsum(dados[f"P{p}"])] for p in POSTOS_MODELO]
+    chuvas = [dados[f"P{p}"] for p in POSTOS_MODELO]
+    acumulados = [np.r_[0.0, np.nancumsum(x)] for x in chuvas]
     for janela in (1, 3, 6, 12, 24, 48, 72):
-        valores.extend(a[-1] - a[-1 - janela] for a in acumulados)
+        # Como no treino, só os acumulados que atravessam a lacuna ficam ausentes.
+        for x, a in zip(chuvas, acumulados, strict=True):
+            valores.append(np.nan if np.isnan(x[-janela:]).any() else a[-1] - a[-1 - janela])
     return np.asarray(valores)
 
 

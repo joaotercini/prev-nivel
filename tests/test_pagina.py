@@ -4,10 +4,19 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from prev_nivel.historico import anexar
-from prev_nivel.pagina import gerar
+from prev_nivel.pagina import blocos, gerar, media_observada
 
 
 class TestPagina(unittest.TestCase):
+    def test_media_por_hora_com_postos_disponiveis(self):
+        horas = [[0, None, 6, 3], [None, 4, 0, None], [1, None, None, None]]
+        medias = [media_observada(hora) for hora in horas]
+        self.assertEqual(medias, [3, 2, 1])
+        self.assertEqual(blocos(medias * 4), [6] * 4)
+        ausente = media_observada([None] * 4)
+        self.assertIsNone(ausente)
+        self.assertEqual(blocos([ausente, 1, 2] + medias * 3), [None, 6, 6, 6])
+
     def test_sem_emissoes(self):
         with TemporaryDirectory() as tmp:
             pasta = Path(tmp)

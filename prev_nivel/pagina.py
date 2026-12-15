@@ -12,6 +12,7 @@ from statistics import fmean
 from . import previas
 from .comum import CENARIOS, FORMATO, HORA, JANELA
 from .historico import ler
+from .postos import POSTOS as CADASTRO
 
 
 def escrever(arquivo, dados):
@@ -27,6 +28,11 @@ def blocos(valores):
         None if None in valores[i : i + 3] else round(sum(valores[i : i + 3]), 6)
         for i in range(0, JANELA, 3)
     ]
+
+
+def media_observada(valores):
+    disponiveis = [v for v in valores if v is not None]
+    return fmean(disponiveis) if disponiveis else None
 
 
 def media(valores):
@@ -83,7 +89,8 @@ def gerar(dados, destino):
                 fim = datetime.strptime(inicio, FORMATO) + HORA
                 observacoes[e].append((fim, float(nivel)))
         lotes = defaultdict(dict)
-        for e, posto, _, fonte, status, _, _, _, recebido, *_ in ler(dados, "execucoes", mes):
+        contingencias = {}
+        for e, posto, _, fonte, status, _, detalhe, _, recebido, *_ in ler(dados, "execucoes", mes):
             if e != ultima:
                 ultima = e
                 falhas_ssd.clear()
@@ -91,7 +98,15 @@ def gerar(dados, destino):
                 falhas_ssd.add(fonte)
             if posto != "27":
                 continue
-            if fonte.startswith("modelo_") and status == "ok":
+            if fonte.startswith("modelo_") and status in ("ok", "contingencia"):
+                if status == "contingencia":
+                    series = detalhe.split()
+                    contingencias[e] = [
+                        CADASTRO[p][0] + " (" + " e ".join(
+                            nome for tipo, nome in (("H", "nível"), ("P", "chuva")) if f"{tipo}{p}" in series
+                        ) + ")"
+                        for p in sorted({int(k[1:]) for k in series})
+                    ]
                 lotes[e][fonte.removeprefix("modelo_")] = {"emissao": recebido, "horas": []}
         for e, posto, fonte, ref, _, h, nivel, *valores in ler(dados, "previsoes_nivel", mes):
             if posto == "27":
@@ -117,7 +132,9 @@ def gerar(dados, destino):
             serie = [niveis.get(ref - i * HORA) for i in range(12, 0, -1)] + [c["inicial"]]
             passadas = blocos(
                 [
-                    media(chuvas.get(("ssd_pcj", p, "", ref - i * HORA)) for p in POSTOS)
+                    media_observada(
+                        chuvas.get(("ssd_pcj", p, "", ref - i * HORA)) for p in POSTOS
+                    )
                     for i in range(11, -1, -1)
                 ]
             )
@@ -141,7 +158,10 @@ def gerar(dados, destino):
                             for h in range(1, JANELA + 1)
                         ]
                     )
-            escrever(destino / f"{e}.json", {"obs": serie, "chuva": passadas, "cenarios": lotes[e]})
+            lote = {"obs": serie, "chuva": passadas, "cenarios": lotes[e]}
+            if e in contingencias:
+                lote["contingencia"] = contingencias[e]
+            escrever(destino / f"{e}.json", lote)
             indice.append(e)
         if lotes:
             chuvas = {k: v for k, v in chuvas.items() if k[-1] >= ref - JANELA * HORA}

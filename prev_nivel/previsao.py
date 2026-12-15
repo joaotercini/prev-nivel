@@ -7,8 +7,8 @@ from pathlib import Path
 
 import numpy as np
 
-from .comum import CENARIOS, FORMATO, HISTORICO, HORA, JANELA
-from .historico import anteriores, carregar, formatar, gravar, ler
+from .comum import CENARIOS, FORMATO, HISTORICO, HORA, JANELA, OPCIONAIS
+from .historico import anteriores, carregar, formatar, gravar, ler, series_observadas
 from .modelo import POSTOS_MODELO, prever
 
 
@@ -20,18 +20,12 @@ def entradas(pasta, agora):
         pasta, (anteriores(mes), mes), (ref - HISTORICO * HORA).strftime(FORMATO), ate=chave
     )
     diario = {(int(r[1]), r[3]): r for r in ler(pasta, "execucoes", mes) if r[0] == chave}
-    dados = {}
     for p in POSTOS_MODELO:
-        for i, (tipo, fonte) in enumerate((("H", "nivel"), ("P", "chuva"))):
-            if diario[p, fonte][4] != "ok":
-                raise ValueError(f"Consulta indisponível: {tipo}{p}")
-            valores = []
-            for h in range(HISTORICO, 0, -1):
-                t = (ref - h * HORA).strftime(FORMATO)
-                if (str(p), t, i) not in obs:
-                    raise ValueError(f"Falta {tipo}{p} em {t}")
-                valores.append(obs[str(p), t, i])
-            dados[f"{tipo}{p}"] = np.array(valores)
+        for fonte in ("nivel", "chuva"):
+            status = diario[p, fonte][4]
+            if status != "ok" and not (p in OPCIONAIS and status == "erro"):
+                raise ValueError(f"Consulta indisponível: {fonte} no posto {p}")
+    dados = {k: np.asarray(v, dtype=float) for k, v in series_observadas(obs, ref).items()}
     membros = {}
     for e, p, m, *valores in ler(pasta, "ecmwf_ifs025", mes):
         if e == chave:
@@ -103,8 +97,12 @@ def emitir(pasta, agora):
     execucao = agora.strftime("%Y%m%d%H%M%S%f")
     if any(r[0] == execucao and r[3].startswith("modelo_") for r in ler(pasta, "execucoes", mes)):
         raise ValueError("Emissão já registrada")
+    lacunas = ""
     try:
         dados, chuva_media = entradas(pasta, agora)
+        lacunas = " ".join(k for k, v in dados.items() if np.isnan(v).any())
+        if lacunas:
+            print(f"::warning::Previsão em contingência. Séries incompletas: {lacunas}")
         erro_comum = ""
     except Exception as exc:
         erro_comum = f"{type(exc).__name__}: {exc}"
@@ -125,9 +123,9 @@ def emitir(pasta, agora):
                 27,
                 agora.isoformat(),
                 f"modelo_{fonte}",
-                "erro" if erro else "ok",
+                "erro" if erro else ("contingencia" if lacunas else "ok"),
                 0 if erro else JANELA,
-                erro[:300],
+                erro[:300] or lacunas,
                 os.getenv("GITHUB_SHA", "local"),
                 datetime.now(UTC).isoformat(),
                 "",

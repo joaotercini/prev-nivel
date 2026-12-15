@@ -140,6 +140,10 @@ function render() {
   if (Object.keys(lote.cenarios).length < 3)
     mensagens.push("Alguns cenários ficaram indisponíveis nesta emissão.");
   aviso(mensagens.join(" "));
+  $("contingencia").hidden = !lote.contingencia;
+  $("contingencia").textContent = lote.contingencia
+    ? "Previsão em contingência. Dados incompletos nas últimas 72 h em " + lote.contingencia.join(", ") + "."
+    : "";
   $("painel").hidden = false;
   verificarValidade();
   $("ultima").innerHTML = "Última emissão · Brasília<strong>" + data(c.emissao) + "</strong>";

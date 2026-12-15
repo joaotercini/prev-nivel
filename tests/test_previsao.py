@@ -1,9 +1,11 @@
+import json
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from prev_nivel.comum import HORA
 from prev_nivel.historico import ler, salvar
+from prev_nivel.pagina import gerar
 from prev_nivel.previsao import emitir, entradas, reproduzir
 from prev_nivel.verificar import verificar
 from tests.amostras import T
@@ -69,3 +71,49 @@ class TestPrevisao(unittest.TestCase):
             self.assertEqual(emitir(pasta, T), 1)
             self.assertEqual(list(ler(pasta, "previsoes_nivel", "2026-12")), [])
             verificar("2026-12", pasta)
+
+    def test_contingencia_recuperacao_e_reproducao(self):
+        with TemporaryDirectory() as tmp:
+            pasta = Path(tmp)
+            dados = [
+                (p, f, t, "sem dados", []) if p in (25, 74) and f in ("nivel", "chuva")
+                else (p, f, t, erro, linhas)
+                for p, f, t, erro, linhas in lotes()
+            ]
+            salvar(pasta, T, "teste", dados)
+            self.assertEqual(emitir(pasta, T), 0)
+            diario = list(ler(pasta, "execucoes", "2026-12"))
+            for linha in diario[-3:]:
+                self.assertEqual(linha[4:7], ["contingencia", "12", "H74 P74 H25 P25"])
+            chave = diario[-1][0]
+            novo = T + HORA / 60
+            salvar(pasta, novo, "teste", list(lotes()))
+            self.assertEqual(emitir(pasta, novo), 0)
+            self.assertEqual(list(ler(pasta, "execucoes", "2026-12"))[-1][4], "ok")
+            self.assertEqual(reproduzir(pasta, chave), 36)
+            verificar("2026-12", pasta)
+            gerar(pasta, pasta / "site")
+            site = pasta / "site"
+            antigo = json.loads((site / f"{chave}.json").read_text())
+            self.assertEqual(antigo["contingencia"], ["Aimaratá (nível e chuva)", "Carioba (nível e chuva)"])
+            self.assertEqual(antigo["chuva"], [0] * 4)
+            atual = json.loads((site / "indice.json").read_text())["ids"][0]
+            self.assertNotIn("contingencia", json.loads((site / f"{atual}.json").read_text()))
+            arquivo = pasta / "execucoes/2026-12.csv"
+            arquivo.write_text(arquivo.read_text().replace("H74 P74 H25 P25", "H25"))
+            with self.assertRaises(ValueError):
+                verificar("2026-12", pasta)
+
+    def test_falha_posto_obrigatorio(self):
+        for posto in (26, 27):
+            for fonte in ("nivel", "chuva"):
+                with self.subTest(posto=posto, fonte=fonte), TemporaryDirectory() as tmp:
+                    pasta = Path(tmp)
+                    dados = [
+                        (p, f, t, "timeout", []) if (p, f) == (posto, fonte) else (p, f, t, erro, linhas)
+                        for p, f, t, erro, linhas in lotes()
+                    ]
+                    salvar(pasta, T, "teste", dados)
+                    self.assertEqual(emitir(pasta, T), 1)
+                    self.assertFalse(list(ler(pasta, "previsoes_nivel", "2026-12")))
+                    verificar("2026-12", pasta)

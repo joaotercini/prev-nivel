@@ -4,9 +4,9 @@ import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from .comum import CENARIOS, FORMATO, HISTORICO, JANELA, numero
+from .comum import CENARIOS, FORMATO, HISTORICO, JANELA, OPCIONAIS, numero
 from .fontes.wrf_cptec import HORIZONTE
-from .historico import anteriores, carregar, formatar, ler
+from .historico import anteriores, carregar, formatar, ler, series_observadas
 
 
 def exigir(condicao, detalhe):
@@ -36,7 +36,8 @@ def verificar_modelo(pasta, mes, registros):
         )
         exigir(
             all(
-                registros.get((e, posto, f))
+                (e, posto, f) in registros
+                and (registros[e, posto, f] or (int(posto) in OPCIONAIS and f in ("nivel", "chuva")))
                 for posto in ("74", "25", "26", "27")
                 for f in ("nivel", "chuva", fonte)
             ),
@@ -59,6 +60,7 @@ def verificar_modelo(pasta, mes, registros):
 
 def verificar(mes, pasta=Path("dados")):
     registros = {}
+    lacunas = {}
     print(f"Verificando {mes}")
     ciclos = {}
     for execucao, posto, inicio, fonte, status, n, erro, *extras in ler(pasta, "execucoes", mes):
@@ -68,9 +70,12 @@ def verificar(mes, pasta=Path("dados")):
         exigir(datetime.fromisoformat(inicio).strftime("%Y%m%d%H%M%S%f") == execucao, chave)
         exigir(
             (status == "erro" and erro and n == "0")
-            or (status == "ok" and not erro and int(n) > 0),
+            or (status == "ok" and not erro and int(n) > 0)
+            or (status == "contingencia" and fonte.startswith("modelo_") and erro and int(n) == JANELA),
             chave,
         )
+        if fonte.startswith("modelo_") and int(n):
+            exigir(lacunas.setdefault(execucao, erro) == erro, chave)
         registros[chave] = int(n)
         ciclos[chave] = extras[-1]
     exigir(registros, mes)
@@ -97,6 +102,10 @@ def verificar(mes, pasta=Path("dados")):
             lote[fim] = mm
     for chave, n in registros.items():
         execucao, posto, fonte = chave
+        if fonte.startswith("modelo_") and execucao in lacunas:
+            ref = datetime.strptime(execucao[:10], "%Y%m%d%H")
+            series = series_observadas(estado, ref)
+            exigir(lacunas.pop(execucao) == " ".join(k for k, v in series.items() if None in v), chave)
         if fonte in ("ecmwf_ifs025", *("modelo_" + f for f in CENARIOS)):
             continue
         exigir(fonte in ("nivel", "chuva", "open_meteo", "wrf_cptec"), chave)

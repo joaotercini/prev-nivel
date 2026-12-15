@@ -271,7 +271,8 @@ async function png(lote, nome, comparar) {
     ctx.fillRect(x, 0, 100, 190);
     ctx.restore();
   }
-  texto(ctx, "PREV NÍVEL    /    EXPERIMENTAL", 48, 48, 20, "#08786d", 700);
+  texto(ctx, lote.contingencia ? "PREV NÍVEL    /    CONTINGÊNCIA" : "PREV NÍVEL    /    EXPERIMENTAL",
+    48, 48, 20, lote.contingencia ? "#975600" : "#08786d", 700);
   ctx.fillStyle = tinta;
   ctx.font = "54px Georgia";
   ctx.fillText("Rio Piracicaba", 46, 107);
